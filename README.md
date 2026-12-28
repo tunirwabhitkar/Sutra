@@ -92,11 +92,10 @@ values = {
 
 for key, value in values.items():
     prefix = f"{key}="
-    lines = env.splitlines()
-    env = "\n".join(
-        value if line.startswith(prefix) else line
-        for line in lines
-    )
+    lines = []
+    for line in env.splitlines():
+        lines.append(f"{key}={value}" if line.startswith(prefix) else line)
+    env = "\n".join(lines)
 
 env_path.write_text(env + "\n", encoding="utf-8")
 
