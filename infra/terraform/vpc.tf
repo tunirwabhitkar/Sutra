@@ -16,7 +16,7 @@ resource "aws_internet_gateway" "this" {
 
 resource "aws_nat_gateway" "this" {
   count         = var.enable_nat_gateway ? 1 : 0
-  allocation_id = aws_eip.nat[this.index].id
+  allocation_id = aws_eip.nat[count.index].id
   subnet_id     = aws_subnet.public[0].id
   tags = merge(local.common_tags, {
     Name = "${var.eks_cluster_name}-nat"

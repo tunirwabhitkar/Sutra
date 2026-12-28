@@ -108,10 +108,6 @@ resource "aws_iam_openid_connect_provider" "eks" {
   tags            = local.common_tags
 }
 
-data "tls_certificates" "certificates" {
-  url = "https://${local.eks_oidc_issuer}"
-}
-
 resource "aws_iam_role" "irsa_sre_agent" {
   name = "${var.eks_cluster_name}-irsa-sre-agent"
   assume_role_policy = jsonencode({
@@ -151,7 +147,6 @@ resource "aws_iam_role_policy" "irsa_sre_agent" {
       },
     ]
   })
-  tags = local.common_tags
 }
 
 resource "aws_iam_role" "irsa_argocd" {
