@@ -1,0 +1,8 @@
+- name: Apply sysctl kernel parameters for networking and memory
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: yes
+  loop: "{{ sysctl_settings | dict2items }}"
+  when: sysctl_settings is defined

@@ -1,0 +1,20 @@
+eks_nodes:
+  sysctl_settings:
+    net.core.somaxconn: "65535"
+    net.ipv4.tcp_max_syn_backlog: "65535"
+    net.ipv4.ip_local_port_range: "1024 65535"
+    net.ipv4.tcp_tw_reuse: "1"
+    net.ipv4.tcp_fin_timeout: "30"
+    vm.overcommit_memory: "1"
+    vm.swappiness: "10"
+
+unattended_upgrades:
+  enabled: true
+  automatic_update: true
+  delete_unused_dependencies: true
+
+rds_clients:
+  postgres_host: "{{ lookup('env', 'POSTGRES_HOST', default='localhost') }}"
+  postgres_port: "{{ lookup('env', 'POSTGRES_PORT', default='5432') }}"
+  postgres_db: "{{ lookup('env', 'POSTGRES_DB', default='sre_control_plane') }}"
+  postgres_user: "{{ lookup('env', 'POSTGRES_USER', default='sre_app') }}"

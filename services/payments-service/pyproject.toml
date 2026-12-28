@@ -1,0 +1,23 @@
+[project]
+name = "payments-service"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<0.116",
+    "uvicorn[standard]>=0.32,<0.33",
+    "pydantic>=2.9,<3",
+    "pydantic-settings>=2.3,<3",
+    "asyncpg>=0.29,<0.30",
+    "prometheus-client>=0.21,<0.22",
+    "python-dotenv>=1.0,<1.1",
+]
+
+[tool.black]
+line-length = 100
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "Q", "S", "W", "B"]
+ignore = ["E501", "B008", "S101", "S105", "S106", "S107", "S310", "S311", "S603", "S607", "S608", "S701"]

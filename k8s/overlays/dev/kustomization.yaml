@@ -1,0 +1,13 @@
+resources:
+  - ../../base
+
+images:
+  - name: IMAGE_API_GATEWAY
+    newName: ${ECR_REGISTRY}/api-gateway
+    newTag: ${GITHUB_SHA}
+  - name: IMAGE_ORDERS_SERVICE
+    newName: ${ECR_REGISTRY}/orders-service
+    newTag: ${GITHUB_SHA}
+  - name: IMAGE_PAYMENTS_SERVICE
+    newName: ${ECR_REGISTRY}/payments-service
+    newTag: ${GITHUB_SHA}

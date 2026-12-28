@@ -1,0 +1,18 @@
+{
+  "alerts": [
+    {
+      "labels": {
+        "alertname": "HighP99Latency",
+        "severity": "warning",
+        "service": "payments-service",
+        "namespace": "ai-sre",
+        "fingerprint": "fixture-db-pool-exhaustion-001"
+      },
+      "annotations": {
+        "summary": "High P99 latency",
+        "description": "P99 request latency exceeds 2 seconds for service payments-service."
+      },
+      "startsAt": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

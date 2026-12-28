@@ -1,0 +1,43 @@
+{
+  "id": null,
+  "uid": "ai-agent-telemetry",
+  "title": "AI Agent Telemetry",
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Triage Duration",
+      "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+      "targets": [
+        {"expr": "agent_triage_duration_seconds", "legendFormat": "{{status}}", "refId": "A"}
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Tokens Total",
+      "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+      "targets": [
+        {"expr": "agent_tokens_total", "legendFormat": "{{provider}}", "refId": "A"}
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Estimated Cost USD",
+      "gridPos": {"x": 12, "y": 0, "w": 6, "h": 4},
+      "targets": [
+        {"expr": "agent_estimated_cost_usd", "legendFormat": "{{provider}}", "refId": "A"}
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Triage Runs",
+      "gridPos": {"x": 18, "y": 0, "w": 6, "h": 4},
+      "targets": [
+        {"expr": "agent_triage_runs_total", "legendFormat": "{{status}}", "refId": "A"}
+      ]
+    }
+  ]
+}

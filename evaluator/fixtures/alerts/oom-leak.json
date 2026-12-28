@@ -1,0 +1,18 @@
+{
+  "alerts": [
+    {
+      "labels": {
+        "alertname": "PodCrashLoopBackOff",
+        "severity": "critical",
+        "service": "orders-service",
+        "namespace": "ai-sre",
+        "fingerprint": "fixture-oom-leak-001"
+      },
+      "annotations": {
+        "summary": "Pod in CrashLoopBackOff",
+        "description": "Pod orders-service-7d8f9c in namespace ai-sre is in CrashLoopBackOff state."
+      },
+      "startsAt": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+- name: Harden EKS worker and RDS client nodes
+  hosts: all
+  become: true
+  roles:
+    - sysctl
+    - unattended_upgrades
+  tasks:
+    - name: Ensure required packages are present
+      package:
+        name:
+          - curl
+          - ca-certificates
+          - gnupg
+        state: present
+
+    - name: Disable IPv6 forwarding on worker interfaces
+      sysctl:
+        name: net.ipv6.conf.all.forwarding
+        value: "0"
+        sysctl_set: yes
+        state: present
+        reload: yes

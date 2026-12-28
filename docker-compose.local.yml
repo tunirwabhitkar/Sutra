@@ -1,0 +1,314 @@
+services:
+  ###############################################################################
+  # Database
+  ###############################################################################
+  postgres:
+    image: postgres:15-alpine
+    container_name: sre-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sre_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-sre_control_plane}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sre_app} -d ${POSTGRES_DB:-sre_control_plane}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - sre-net
+
+  ###############################################################################
+  # Application services (Milestone 2 builds)
+  ###############################################################################
+  api-gateway:
+    build:
+      context: ./services/api-gateway
+      dockerfile: Dockerfile
+    container_name: sre-api-gateway
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://sre_app:changeme_local_only@postgres:5432/sre_control_plane}
+      SERVICE_PORT: ${API_GATEWAY_PORT}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-}
+      REDACTION_ENABLED: ${REDACTION_ENABLED}
+      AUDIT_ENABLED: ${AUDIT_ENABLED}
+    ports:
+      - "${API_GATEWAY_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sre-net
+
+  orders-service:
+    build:
+      context: ./services/orders-service
+      dockerfile: Dockerfile
+    container_name: sre-orders-service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://sre_app:changeme_local_only@postgres:5432/sre_control_plane}
+      SERVICE_PORT: ${ORDERS_SERVICE_PORT}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-}
+      REDACTION_ENABLED: ${REDACTION_ENABLED}
+      AUDIT_ENABLED: ${AUDIT_ENABLED}
+    ports:
+      - "${ORDERS_SERVICE_PORT:-8001}:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sre-net
+
+  payments-service:
+    build:
+      context: ./services/payments-service
+      dockerfile: Dockerfile
+    container_name: sre-payments-service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://sre_app:changeme_local_only@postgres:5432/sre_control_plane}
+      SERVICE_PORT: ${PAYMENTS_SERVICE_PORT}
+      INTERNAL_SECRET: ${INTERNAL_SECRET:-}
+      REDACTION_ENABLED: ${REDACTION_ENABLED}
+      AUDIT_ENABLED: ${AUDIT_ENABLED}
+    ports:
+      - "${PAYMENTS_SERVICE_PORT:-8002}:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sre-net
+
+  ###############################################################################
+  # SRE agent engine + review UI (Milestone 5 builds)
+  ###############################################################################
+  sre-agent-engine:
+    build:
+      context: .
+      dockerfile: sre-agent-engine/Dockerfile
+    container_name: sre-agent-engine
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://sre_app:changeme_local_only@postgres:5432/sre_control_plane}
+      LLM_PROVIDER: ${LLM_PROVIDER}
+      LLM_BASE_URL: ${LLM_BASE_URL}
+      LLM_MODEL: ${LLM_MODEL}
+      LLM_API_KEY: ${LLM_API_KEY}
+      MCP_AUDIT_HMAC_KEY: ${MCP_AUDIT_HMAC_KEY}
+      HITL_HMAC_KEY: ${HITL_HMAC_KEY}
+      HITL_AGENT_TOKEN: ${HITL_AGENT_TOKEN:-}
+      HITL_SRE_OPERATOR_TOKEN: ${HITL_SRE_OPERATOR_TOKEN:-}
+      HITL_ADMIN_TOKEN: ${HITL_ADMIN_TOKEN:-}
+      ALERTMANAGER_WEBHOOK_TOKEN_FILE: /run/secrets/alertmanager_webhook_token
+      REDACTION_ENABLED: ${REDACTION_ENABLED}
+      AUDIT_ENABLED: ${AUDIT_ENABLED}
+    volumes:
+      - ./secrets/alertmanager_webhook_token:/run/secrets/alertmanager_webhook_token:ro
+    ports:
+      - "${SRE_AGENT_ENGINE_PORT:-8003}:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mcp_prometheus:
+        condition: service_started
+      mcp_logs_sql:
+        condition: service_started
+      mcp_argocd_git:
+        condition: service_started
+      mcp_runbooks:
+        condition: service_started
+    networks:
+      - sre-net
+
+  review-ui:
+    build:
+      context: ./sre-agent-engine
+      dockerfile: Dockerfile.review-ui
+    container_name: sre-review-ui
+    restart: unless-stopped
+    environment:
+      STREAMLIT_SERVER_PORT: ${REVIEW_UI_PORT}
+      STREAMLIT_SERVER_HEADLESS: "true"
+      API_GATEWAY_URL: http://sre-agent-engine:${SRE_AGENT_ENGINE_PORT:-8003}
+    ports:
+      - "${REVIEW_UI_PORT:-8501}:8501"
+    depends_on:
+      sre-agent-engine:
+        condition: service_started
+    networks:
+      - sre-net
+
+  ###############################################################################
+  # MCP servers (Milestone 4 builds)
+  ###############################################################################
+  mcp_prometheus:
+    build:
+      context: .
+      dockerfile: mcp/mcp_prometheus/Dockerfile
+    container_name: sre-mcp-prometheus
+    restart: unless-stopped
+    environment:
+      MCP_SERVER_NAME: mcp_prometheus
+      MCP_AUDIT_HMAC_KEY: ${MCP_AUDIT_HMAC_KEY}
+      REDACTION_ENABLED: ${REDACTION_ENABLED}
+      AUDIT_ENABLED: ${AUDIT_ENABLED}
+      PROMETHEUS_URL: http://prometheus:9090
+    ports:
+      - "${MCP_PROMETHEUS_PORT:-9101}:9101"
+    depends_on:
+      prometheus:
+        condition: service_started
+    networks:
+      - sre-net
+
+  mcp_logs_sql:
+    build:
+      context: .
+      dockerfile: mcp/mcp_logs_sql/Dockerfile
+    container_name: sre-mcp-logs-sql
+    restart: unless-stopped
+    environment:
+      MCP_SERVER_NAME: mcp_logs_sql
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://sre_app:changeme_local_only@postgres:5432/sre_control_plane}
+      MCP_AUDIT_HMAC_KEY: ${MCP_AUDIT_HMAC_KEY}
+      REDACTION_ENABLED: ${REDACTION_ENABLED}
+      AUDIT_ENABLED: ${AUDIT_ENABLED}
+    ports:
+      - "${MCP_LOGS_SQL_PORT:-9102}:9102"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sre-net
+
+  mcp_argocd_git:
+    build:
+      context: .
+      dockerfile: mcp/mcp_argocd_git/Dockerfile
+    container_name: sre-mcp-argocd-git
+    restart: unless-stopped
+    environment:
+      MCP_SERVER_NAME: mcp_argocd_git
+      MCP_AUDIT_HMAC_KEY: ${MCP_AUDIT_HMAC_KEY}
+      REDACTION_ENABLED: ${REDACTION_ENABLED}
+      AUDIT_ENABLED: ${AUDIT_ENABLED}
+      ARGOCD_API_SERVER: http://argocd-server.argocd.svc.cluster.local:8080
+    ports:
+      - "${MCP_ARGOCD_GIT_PORT:-9103}:9103"
+    networks:
+      - sre-net
+
+  mcp_runbooks:
+    build:
+      context: .
+      dockerfile: mcp/mcp_runbooks/Dockerfile
+    container_name: sre-mcp-runbooks
+    restart: unless-stopped
+    environment:
+      MCP_SERVER_NAME: mcp_runbooks
+      MCP_AUDIT_HMAC_KEY: ${MCP_AUDIT_HMAC_KEY}
+      REDACTION_ENABLED: ${REDACTION_ENABLED}
+      AUDIT_ENABLED: ${AUDIT_ENABLED}
+      RUNBOOKS_DIR: /runbooks
+    ports:
+      - "${MCP_RUNBOOKS_PORT:-9104}:9104"
+    volumes:
+      - ./mcp/mcp_runbooks/runbooks:/runbooks:ro
+    networks:
+      - sre-net
+
+  ###############################################################################
+  # Observability stack
+  ###############################################################################
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: sre-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.console.libraries=/etc/prometheus/console_libraries
+      - --web.console.templates=/etc/prometheus/consoles
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.local.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/rules:/etc/prometheus/rules:ro
+      - prometheus_data:/prometheus
+    networks:
+      - sre-net
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: sre-alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+    ports:
+      - "${ALERTMANAGER_PORT:-9093}:9093"
+    volumes:
+      - ./observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./secrets/alertmanager_webhook_token:/run/secrets/alertmanager_webhook_token:ro
+      - alertmanager_data:/alertmanager
+    networks:
+      - sre-net
+
+  fluent-bit:
+    image: fluent/fluent-bit:3.1
+    container_name: sre-fluent-bit
+    restart: unless-stopped
+    command: [fluent-bit, -c, /fluent-bit/etc/fluent-bit.conf]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_local_only}
+    ports:
+      - "${FLUENT_BIT_PORT:-24224}:24224"
+    volumes:
+      - ./observability/fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
+      - ./observability/fluent-bit/parsers.conf:/fluent-bit/etc/parsers.conf:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sre-net
+
+  grafana:
+    image: grafana/grafana-oss:11.0.0
+    container_name: sre-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+    depends_on:
+      prometheus:
+        condition: service_started
+    networks:
+      - sre-net
+
+###############################################################################
+# Volumes
+###############################################################################
+volumes:
+  postgres_data:
+  prometheus_data:
+  alertmanager_data:
+  grafana_data:
+
+###############################################################################
+# Networks
+###############################################################################
+networks:
+  sre-net:
+    driver: bridge

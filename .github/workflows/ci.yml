@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  REGISTRY: ${{ vars.ECR_REGISTRY }}
+  IMAGE_API_GATEWAY: ${{ vars.ECR_REGISTRY }}/api-gateway
+  IMAGE_ORDERS: ${{ vars.ECR_REGISTRY }}/orders-service
+  IMAGE_PAYMENTS: ${{ vars.ECR_REGISTRY }}/payments-service
+
+jobs:
+  secret-hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure .env is not tracked
+        run: |
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "::error::.env file is tracked in git. Remove it immediately."
+            exit 1
+          fi
+          echo ".env is not tracked - OK"
+
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+          pip install -r services/api-gateway/requirements.txt
+          pip install -r services/orders-service/requirements.txt
+          pip install -r services/payments-service/requirements.txt
+
+      - name: Run ruff
+        run: python -m ruff check .
+
+      - name: Run black check
+        run: python -m black --check .
+
+      - name: Run pytest
+        run: make test
+
+  infrastructure-validation:
+    runs-on: ubuntu-latest
+    needs: secret-hygiene
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform format check
+        run: terraform fmt -check -recursive infra/terraform
+
+      - name: Terraform initialize and validate
+        run: |
+          terraform -chdir=infra/terraform init -backend=false
+          terraform -chdir=infra/terraform validate
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "v1.36.0"
+
+      - name: Build Kustomize dev overlay
+        run: kubectl kustomize k8s/overlays/dev
+
+      - name: Install Ansible lint
+        run: |
+          python -m pip install --upgrade pip
+          pip install ansible-core ansible-lint
+
+      - name: Ansible syntax check
+        working-directory: infra/ansible
+        run: ansible-playbook --syntax-check -i inventory/hosts.yml playbook_hardening.yml
+
+      - name: Ansible lint
+        working-directory: infra/ansible
+        run: ansible-lint playbook_hardening.yml
+
+  trivy-scan:
+    runs-on: ubuntu-latest
+    needs: lint-and-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          exit-code: '0'
+
+  build-and-push:
+    runs-on: ubuntu-latest
+    needs: trivy-scan
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_IAM_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push api-gateway
+        run: |
+          docker build -t ${{ env.IMAGE_API_GATEWAY }}:${{ github.sha }} -f services/api-gateway/Dockerfile services/api-gateway
+          docker push ${{ env.IMAGE_API_GATEWAY }}:${{ github.sha }}
+
+      - name: Build and push orders-service
+        run: |
+          docker build -t ${{ env.IMAGE_ORDERS }}:${{ github.sha }} -f services/orders-service/Dockerfile services/orders-service
+          docker push ${{ env.IMAGE_ORDERS }}:${{ github.sha }}
+
+      - name: Build and push payments-service
+        run: |
+          docker build -t ${{ env.IMAGE_PAYMENTS }}:${{ github.sha }} -f services/payments-service/Dockerfile services/payments-service
+          docker push ${{ env.IMAGE_PAYMENTS }}:${{ github.sha }}
+
+  gitops-manifest-update:
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.GITOPS_REPO }}
+          token: ${{ secrets.GITOPS_TOKEN }}
+          path: gitops
+
+      - name: Update image tags in kustomization
+        run: |
+          sed -i "s|IMAGE_API_GATEWAY|${{ env.IMAGE_API_GATEWAY }}:${{ github.sha }}|g" gitops/k8s/overlays/dev/kustomization.yaml || true
+          sed -i "s|IMAGE_ORDERS|${{ env.IMAGE_ORDERS }}:${{ github.sha }}|g" gitops/k8s/overlays/dev/kustomization.yaml || true
+          sed -i "s|IMAGE_PAYMENTS|${{ env.IMAGE_PAYMENTS }}:${{ github.sha }}|g" gitops/k8s/overlays/dev/kustomization.yaml || true
+
+      - name: Commit and push GitOps manifests
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: update image tags for ${{ github.sha }}" || true
+          git push

@@ -1,0 +1,47 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: api-gateway
+  namespace: ai-sre
+  labels:
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: api-gateway
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: orders-service
+  namespace: ai-sre
+  labels:
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: orders-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: payments-service
+  namespace: ai-sre
+  labels:
+    release: prometheus
+spec:
+  selector:
+    matchLabels:
+      app: payments-service
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

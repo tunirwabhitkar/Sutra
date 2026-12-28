@@ -1,0 +1,9 @@
+apiVersion: iam.vmm.k8s.aws/v1alpha1
+kind: Role
+metadata:
+  name: sre-agent-readonly
+  namespace: ai-sre
+spec:
+  roleARN: arn:aws:iam::ACCOUNT_ID:role/ai-sre-control-plane-irsa-sre-agent
+  policies:
+    - policyARN: arn:aws:iam::aws:policy/ReadOnlyAccess
