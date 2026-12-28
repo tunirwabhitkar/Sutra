@@ -96,7 +96,7 @@ jobs:
 
       - name: Ansible lint
         working-directory: infra/ansible
-        run: ansible-lint playbook_hardening.yml
+        run: ansible-lint --offline playbook_hardening.yml
 
   trivy-scan:
     runs-on: ubuntu-latest
