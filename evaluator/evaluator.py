@@ -1,4 +1,5 @@
 import asyncio
+import concurrent.futures
 import json
 import os
 import re
@@ -52,7 +53,9 @@ def score_grounding(rca_md: str) -> float:
             continue
         suspicious.extend(sha_pattern.findall(line.lower()))
     # Filter out known evidence-id-like tokens
-    suspicious = [m for m in suspicious if not any(p in m for p in ["prom", "log", "commit", "runbook"])]
+    suspicious = [
+        m for m in suspicious if not any(p in m for p in ["prom", "log", "commit", "runbook"])
+    ]
     return 1.0 if len(suspicious) == 0 else 0.0
 
 
@@ -76,8 +79,6 @@ def evaluate_scenario(scenario: dict[str, Any]) -> dict[str, Any]:
         loop = None
 
     if loop is not None and loop.is_running():
-        import concurrent.futures
-
         with concurrent.futures.ThreadPoolExecutor() as executor:
             future = executor.submit(asyncio.run, triage_incident(alert_dict, context={}))
             state = future.result()

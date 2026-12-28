@@ -2,9 +2,9 @@ provider "aws" {
   region = var.aws_region
   default_tags {
     tags = {
-      Project = "ai-sre-control-plane"
+      Project     = "ai-sre-control-plane"
       Environment = var.environment
-      ManagedBy = "terraform"
+      ManagedBy   = "terraform"
     }
   }
 }

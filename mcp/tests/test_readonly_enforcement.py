@@ -86,14 +86,20 @@ def test_logs_sql_rejects_non_select():
 
 def test_logs_sql_allows_read_only_select():
     server = LogsSQLMCPServer(database_url="postgresql://x")
-    with patch("mcp.mcp_logs_sql.server.asyncpg.connect", new=AsyncMock(return_value=FakeConnection([]))):
-        result = _run(server.query_logs("SELECT * FROM service_logs WHERE service = 'orders-service'"))
+    with patch(
+        "mcp.mcp_logs_sql.server.asyncpg.connect", new=AsyncMock(return_value=FakeConnection([]))
+    ):
+        result = _run(
+            server.query_logs("SELECT * FROM service_logs WHERE service = 'orders-service'")
+        )
     assert result["status"] == "success"
 
 
 def test_logs_sql_allows_read_only_cte():
     server = LogsSQLMCPServer(database_url="postgresql://x")
-    with patch("mcp.mcp_logs_sql.server.asyncpg.connect", new=AsyncMock(return_value=FakeConnection([]))):
+    with patch(
+        "mcp.mcp_logs_sql.server.asyncpg.connect", new=AsyncMock(return_value=FakeConnection([]))
+    ):
         result = _run(
             server.query_logs("WITH recent AS (SELECT * FROM service_logs) SELECT * FROM recent")
         )

@@ -1,5 +1,6 @@
-import asyncpg
 import os
+
+import asyncpg
 from fastapi import FastAPI
 
 from mcp.common.redaction import redact

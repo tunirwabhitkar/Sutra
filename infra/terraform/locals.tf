@@ -1,6 +1,6 @@
 locals {
   common_tags = {
-    project  = "ai-sre-control-plane"
+    project     = "ai-sre-control-plane"
     environment = var.environment
   }
 

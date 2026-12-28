@@ -1,12 +1,7 @@
 import asyncio
-import json
-import os
-import sys
 import tempfile
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
+from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
@@ -15,6 +10,8 @@ from mcp.mcp_argocd_git.server import ArgoCDGitMCPServer
 from mcp.mcp_logs_sql.server import LogsSQLMCPServer
 from mcp.mcp_prometheus.server import PrometheusMCPServer
 from mcp.mcp_runbooks.server import RunbooksMCPServer
+
+EXPECTED_ROW_COUNT = 2
 
 
 def _run(coro):
@@ -29,16 +26,24 @@ def _run(coro):
 # Prometheus MCP Server Integration Tests
 # =====================================================================
 
+
 def test_prometheus_query_returns_mocked_data():
     server = PrometheusMCPServer(prometheus_url="http://mock-prometheus:9090")
 
     def handler(request):
         assert request.url.params["query"] == "up"
-        return httpx.Response(200, json={"status": "success", "data": {"result": [{"metric": {"__name__": "up"}, "value": [1, "1"]}]}})
+        return httpx.Response(
+            200,
+            json={
+                "status": "success",
+                "data": {"result": [{"metric": {"__name__": "up"}, "value": [1, "1"]}]},
+            },
+        )
 
-    transport = httpx.MockTransport(handler)
     with patch("mcp.mcp_prometheus.server.httpx.AsyncClient") as mock_client:
-        mock_client.return_value.__aenter__.return_value.get.return_value = httpx.Response(200, json={"status": "success", "data": {"result": []}})
+        mock_client.return_value.__aenter__.return_value.get.return_value = httpx.Response(
+            200, json={"status": "success", "data": {"result": []}}
+        )
         # Use direct transport override instead
         result = _run(server.query("up"))
     assert result["status"] == "success"
@@ -50,11 +55,11 @@ def test_prometheus_query_with_mock_transport():
 
     def handler(request):
         assert request.url.params["query"] == "up"
-        return httpx.Response(200, json={"status": "success", "data": {"result": [{"metric": {"__name__": "up"}}]}})
+        return httpx.Response(
+            200, json={"status": "success", "data": {"result": [{"metric": {"__name__": "up"}}]}}
+        )
 
     # Monkeypatch the client used by query
-    original_client = httpx.AsyncClient
-
     class MockClient:
         def __init__(self, *args, **kwargs):
             self._client = httpx.Client(transport=httpx.MockTransport(handler))
@@ -117,7 +122,9 @@ def test_prometheus_query_handles_upstream_error():
             return False
 
         async def get(self, url, params=None):
-            raise httpx.HTTPStatusError("500", request=httpx.Request("GET", url), response=httpx.Response(500))
+            raise httpx.HTTPStatusError(
+                "500", request=httpx.Request("GET", url), response=httpx.Response(500)
+            )
 
     with patch("mcp.mcp_prometheus.server.httpx.AsyncClient", MockClient):
         result = _run(server.query("up"))
@@ -142,10 +149,14 @@ def test_prometheus_query_range_returns_mocked_data():
         async def get(self, url, params=None):
             assert params["query"] == "up"
             assert params["step"] == "30s"
-            return httpx.Response(200, json={"status": "success", "data": {"resultType": "matrix", "result": []}})
+            return httpx.Response(
+                200, json={"status": "success", "data": {"resultType": "matrix", "result": []}}
+            )
 
     with patch("mcp.mcp_prometheus.server.httpx.AsyncClient", MockClient):
-        result = _run(server.query_range("up", "2024-01-01T00:00:00Z", "2024-01-01T01:00:00Z", "30s"))
+        result = _run(
+            server.query_range("up", "2024-01-01T00:00:00Z", "2024-01-01T01:00:00Z", "30s")
+        )
 
     assert result["status"] == "success"
     assert result["read_only"] is True
@@ -165,7 +176,9 @@ def test_prometheus_alerts_returns_mocked_data():
             return False
 
         async def get(self, url, params=None):
-            return httpx.Response(200, json={"status": "success", "data": {"alerts": [{"name": "HighCPU"}]}})
+            return httpx.Response(
+                200, json={"status": "success", "data": {"alerts": [{"name": "HighCPU"}]}}
+            )
 
     with patch("mcp.mcp_prometheus.server.httpx.AsyncClient", MockClient):
         result = _run(server.alerts())
@@ -183,6 +196,7 @@ def test_prometheus_query_rejects_unsafe_promql():
 # =====================================================================
 # Logs SQL MCP Server Integration Tests
 # =====================================================================
+
 
 class FakeRow:
     def __init__(self, data):
@@ -214,7 +228,11 @@ class FakeConnection:
 async def test_logs_sql_returns_redacted_rows():
     server = LogsSQLMCPServer(database_url="postgresql://user:pass@localhost/db")
     rows = [
-        {"id": 1, "message": "password=sk-1234567890abcdefghi logged in", "service": "orders-service"},
+        {
+            "id": 1,
+            "message": "password=sk-1234567890abcdefghi logged in",
+            "service": "orders-service",
+        },
         {"id": 2, "message": "user email john@example.com accessed", "service": "payments-service"},
     ]
     fake_conn = FakeConnection(rows)
@@ -223,7 +241,7 @@ async def test_logs_sql_returns_redacted_rows():
         result = await server.query_logs("SELECT id, message, service FROM service_logs")
 
     assert result["status"] == "success"
-    assert len(result["data"]) == 2
+    assert len(result["data"]) == len(rows)
     assert "[REDACTED_PASSWORD]" in result["data"][0]["message"]
     assert "[REDACTED_EMAIL]" in result["data"][1]["message"]
     assert result["read_only"] is True
@@ -233,7 +251,10 @@ async def test_logs_sql_returns_redacted_rows():
 async def test_logs_sql_redacts_multiple_patterns():
     server = LogsSQLMCPServer(database_url="postgresql://x")
     rows = [
-        {"id": 1, "message": "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.token.sig"},
+        {
+            "id": 1,
+            "message": "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.token.sig",
+        },
         {"id": 2, "message": "ssn 123-45-6789 and card 1234-5678-9012-3456"},
     ]
     fake_conn = FakeConnection(rows)
@@ -264,7 +285,10 @@ async def test_logs_sql_rejects_sqli():
 @pytest.mark.asyncio
 async def test_logs_sql_handles_connection_error():
     server = LogsSQLMCPServer(database_url="postgresql://invalid")
-    with patch("mcp.mcp_logs_sql.server.asyncpg.connect", new=AsyncMock(side_effect=Exception("connection refused"))):
+    with patch(
+        "mcp.mcp_logs_sql.server.asyncpg.connect",
+        new=AsyncMock(side_effect=Exception("connection refused")),
+    ):
         result = await server.query_logs("SELECT * FROM service_logs")
     assert "error" in result
     assert result["read_only"] is True
@@ -273,6 +297,7 @@ async def test_logs_sql_handles_connection_error():
 # =====================================================================
 # ArgoCD Git MCP Server Integration Tests
 # =====================================================================
+
 
 def test_argocd_get_app_returns_mocked_data():
     server = ArgoCDGitMCPServer(argocd_api_server="http://mock-argocd:8080", token="fake-token")
@@ -289,7 +314,9 @@ def test_argocd_get_app_returns_mocked_data():
 
         async def get(self, url, params=None, headers=None):
             assert headers.get("Authorization") == "Bearer fake-token"
-            return httpx.Response(200, json={"metadata": {"name": "my-app"}, "status": {"sync": {"status": "Synced"}}})
+            return httpx.Response(
+                200, json={"metadata": {"name": "my-app"}, "status": {"sync": {"status": "Synced"}}}
+            )
 
     with patch("mcp.mcp_argocd_git.server.httpx.AsyncClient", MockClient):
         result = _run(server.get_app("my-app"))
@@ -313,13 +340,16 @@ def test_argocd_list_apps_returns_mocked_data():
             return False
 
         async def get(self, url, params=None, headers=None):
-            return httpx.Response(200, json={"items": [{"metadata": {"name": "app1"}}, {"metadata": {"name": "app2"}}]})
+            return httpx.Response(
+                200,
+                json={"items": [{"metadata": {"name": "app1"}}, {"metadata": {"name": "app2"}}]},
+            )
 
     with patch("mcp.mcp_argocd_git.server.httpx.AsyncClient", MockClient):
         result = _run(server.list_apps())
 
     assert result["status"] == "success"
-    assert len(result["data"]["items"]) == 2
+    assert len(result["data"]["items"]) == EXPECTED_ROW_COUNT
 
 
 def test_argocd_handles_timeout():
@@ -358,7 +388,9 @@ def test_argocd_handles_upstream_error():
             return False
 
         async def get(self, url, params=None, headers=None):
-            raise httpx.HTTPStatusError("500", request=httpx.Request("GET", url), response=httpx.Response(500))
+            raise httpx.HTTPStatusError(
+                "500", request=httpx.Request("GET", url), response=httpx.Response(500)
+            )
 
     with patch("mcp.mcp_argocd_git.server.httpx.AsyncClient", MockClient):
         result = _run(server.get_app("my-app"))
@@ -376,6 +408,7 @@ def test_argocd_rejects_path_traversal():
 # Runbooks MCP Server Integration Tests
 # =====================================================================
 
+
 def test_runbooks_get_runbook_reads_file():
     with tempfile.TemporaryDirectory() as tmpdir:
         runbook_path = Path(tmpdir) / "incident-response.md"
@@ -391,7 +424,9 @@ def test_runbooks_get_runbook_reads_file():
 
 def test_runbooks_search_runbooks():
     with tempfile.TemporaryDirectory() as tmpdir:
-        (Path(tmpdir) / "incident-response.md").write_text("CPU spike mitigation steps", encoding="utf-8")
+        (Path(tmpdir) / "incident-response.md").write_text(
+            "CPU spike mitigation steps", encoding="utf-8"
+        )
         (Path(tmpdir) / "database.md").write_text("Database failover procedure", encoding="utf-8")
         server = RunbooksMCPServer(runbooks_dir=tmpdir)
 

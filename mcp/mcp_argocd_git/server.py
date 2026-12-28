@@ -1,14 +1,22 @@
-import httpx
 import os
+
+import httpx
 from fastapi import FastAPI
 
 from mcp.common.validation import validate_path
+
+HTTP_ERROR_THRESHOLD = 400
 
 
 class ArgoCDGitMCPServer:
     """Read-only MCP server for ArgoCD application state."""
 
-    def __init__(self, argocd_api_server: str = "http://argocd-server:8080", token: str = "", timeout: float = 10.0):
+    def __init__(
+        self,
+        argocd_api_server: str = "http://argocd-server:8080",
+        token: str = "",
+        timeout: float = 10.0,
+    ):
         self.argocd_api_server = argocd_api_server.rstrip("/")
         self.token = token
         self.timeout = timeout
@@ -27,14 +35,18 @@ class ArgoCDGitMCPServer:
                     f"{self.argocd_api_server}/api/v1/applications/{app_name}",
                     headers=headers,
                 )
-                if resp.status_code >= 400:
-                    return {"error": f"upstream error {resp.status_code}", "read_only": self.read_only}
+                if resp.status_code >= HTTP_ERROR_THRESHOLD:
+                    return {
+                        "error": f"upstream error {resp.status_code}",
+                        "read_only": self.read_only,
+                    }
                 data = resp.json()
-            return {"status": "success", "data": data, "read_only": self.read_only}
         except httpx.TimeoutException:
             return {"error": "upstream timeout", "read_only": self.read_only}
         except Exception as exc:
             return {"error": str(exc), "read_only": self.read_only}
+        else:
+            return {"status": "success", "data": data, "read_only": self.read_only}
 
     async def list_apps(self, _caller_agent: str = "unknown") -> dict:
         try:
@@ -46,14 +58,18 @@ class ArgoCDGitMCPServer:
                     f"{self.argocd_api_server}/api/v1/applications",
                     headers=headers,
                 )
-                if resp.status_code >= 400:
-                    return {"error": f"upstream error {resp.status_code}", "read_only": self.read_only}
+                if resp.status_code >= HTTP_ERROR_THRESHOLD:
+                    return {
+                        "error": f"upstream error {resp.status_code}",
+                        "read_only": self.read_only,
+                    }
                 data = resp.json()
-            return {"status": "success", "data": data, "read_only": self.read_only}
         except httpx.TimeoutException:
             return {"error": "upstream timeout", "read_only": self.read_only}
         except Exception as exc:
             return {"error": str(exc), "read_only": self.read_only}
+        else:
+            return {"status": "success", "data": data, "read_only": self.read_only}
 
     def mutate(self, *args, **kwargs) -> dict:
         return {"error": "mutating operations are not allowed", "read_only": self.read_only}

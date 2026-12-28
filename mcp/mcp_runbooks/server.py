@@ -1,10 +1,14 @@
 import fnmatch
-import re
+import logging
 import os
+import re
 from pathlib import Path
+
 from fastapi import FastAPI
 
 from mcp.common.validation import validate_path
+
+logger = logging.getLogger(__name__)
 
 
 class RunbooksMCPServer:
@@ -29,7 +33,11 @@ class RunbooksMCPServer:
             content = target.read_text(encoding="utf-8")
         except Exception as exc:
             return {"error": str(exc), "read_only": self.read_only}
-        return {"status": "success", "data": {"name": name, "content": content}, "read_only": self.read_only}
+        return {
+            "status": "success",
+            "data": {"name": name, "content": content},
+            "read_only": self.read_only,
+        }
 
     async def search_runbooks(self, pattern: str, _caller_agent: str = "unknown") -> dict:
         if contains_path_traversal(pattern):
@@ -39,7 +47,8 @@ class RunbooksMCPServer:
             for md in self.runbooks_dir.rglob("*.md"):
                 try:
                     content = md.read_text(encoding="utf-8")
-                except Exception:
+                except Exception as exc:
+                    logger.debug("Unable to read runbook %s", md, exc_info=exc)
                     continue
                 if fnmatch.fnmatch(content.lower(), f"*{pattern.lower()}*"):
                     rel = md.relative_to(self.runbooks_dir)
@@ -53,7 +62,10 @@ class RunbooksMCPServer:
 
 
 def contains_path_traversal(text: str) -> bool:
-    return re.search(r"\.\.(/|\\|\\)", text) is not None or re.search(r"(/|\\|\\)\.\.", text) is not None
+    return (
+        re.search(r"\.\.(/|\\|\\)", text) is not None
+        or re.search(r"(/|\\|\\)\.\.", text) is not None
+    )
 
 
 app = FastAPI(title="MCP Runbooks")
