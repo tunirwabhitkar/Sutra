@@ -1,8 +1,14 @@
-- name: Apply sysctl kernel parameters for networking and memory
-  ansible.posix.sysctl:
-    name: "{{ item.key }}"
-    value: "{{ item.value }}"
-    state: present
-    reload: yes
-  loop: "{{ sysctl_settings | dict2items }}"
+- name: Configure sysctl kernel parameters for networking and memory
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-ai-sre.conf
+    mode: "0644"
+    content: |
+      {% for item in sysctl_settings | dict2items %}
+      {{ item.key }} = {{ item.value }}
+      {% endfor %}
   when: sysctl_settings is defined
+  register: sysctl_config
+
+- name: Apply sysctl configuration
+  ansible.builtin.command: sysctl --system
+  changed_when: sysctl_config.changed
