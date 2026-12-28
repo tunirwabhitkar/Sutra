@@ -1,11 +1,11 @@
 - name: Install unattended-upgrades package
-  package:
+  ansible.builtin.package:
     name: unattended-upgrades
     state: present
   when: ansible_os_family == "Debian"
 
 - name: Configure unattended-upgrades
-  template:
+  ansible.builtin.template:
     src: 50unattended-upgrades
     dest: /etc/apt/apt.conf.d/50unattended-upgrades
     owner: root
@@ -17,7 +17,7 @@
     delete_unused: "{{ unattended_upgrades.delete_unused_dependencies | default(true) }}"
 
 - name: Enable apt periodic updates
-  file:
+  ansible.builtin.file:
     path: /etc/apt/apt.conf.d/20auto-upgrades
     owner: root
     group: root
