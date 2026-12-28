@@ -1,2 +1,6 @@
-- src: geerlingguy.repo-epel
-  version: "4.1.0"
+roles:
+  - src: geerlingguy.repo-epel
+    version: "4.1.0"
+
+collections:
+  - name: ansible.posix
